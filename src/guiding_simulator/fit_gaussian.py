@@ -59,3 +59,20 @@ def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES /
         "dy_arcsec": dy * c.ARCSEC_PER_PX,
         "offset_arcsec": np.hypot(dx, dy) * c.ARCSEC_PER_PX,
     }
+
+def find_fibre_hole(image):
+    """Find the centre of the fibre hole in the image.
+
+    Parameters:
+    - image: 2D camera image (counts).
+
+    Returns:
+    - (hole_x, hole_y): coordinates of the fibre hole centre in pixels.
+    """
+    # Step 1: threshold the image to find dark pixels (the hole)
+    threshold = np.percentile(image, 5)  # take the darkest 5% of pixels
+    dark_pixels = np.where(image < threshold)
+
+    # Step 2: compute the centroid of the dark pixels
+    hole_y, hole_x = np.mean(dark_pixels[0]), np.mean(dark_pixels[1])
+    return hole_x, hole_y
