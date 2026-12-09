@@ -154,3 +154,17 @@ def plot_fwhm_and_offset(results, true_dx_px, suptitle=None, figsize=None, fwhm_
         fig.suptitle(suptitle)
     fig.tight_layout()
     return fig, axes
+
+
+def overlay_cics_offset(ax, cics_results, verbose=True):
+    """Overlay the CICS ring-centroid dx/dy on an offset panel, to compare with the curve fit.
+
+    cics_results: list of (true FWHM in arcsec, dx px, dy px), one per simulated frame.
+    """
+    cics_fwhm, cics_dx, cics_dy = np.array(cics_results).T
+    ax.plot(cics_fwhm, cics_dx, "s--", mfc="none", label="CICS dx")
+    ax.plot(cics_fwhm, cics_dy, "^--", mfc="none", label="CICS dy")
+    ax.legend()
+    if verbose:
+        for fwhm, dx, dy in cics_results:
+            print(f"FWHM {fwhm:.2f}\" : CICS dx = {dx:+.4f} px, dy = {dy:+.4f} px")

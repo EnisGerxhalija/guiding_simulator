@@ -10,7 +10,7 @@ from guiding_simulator import constants as c
 
 
 def cics_ring_centroid(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES / 2,
-                       hole_radius=c.FIBER_DEFAULT_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
+                       hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
     """Return (dx, dy) in pixels: the error signal CICS steers the tip/tilt mirror with.
 
     It is the balance point of the ring of light around the hole. It is 0 when the
