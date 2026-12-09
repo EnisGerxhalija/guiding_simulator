@@ -62,8 +62,14 @@ def plot_fit_on_frame(image, fit, centre_x, centre_y, half_width=c.DEFAULT_SEARC
 
 
 # --- fit results vs true FWHM -----------------------------------------------------------------------------------
+def mark_fibre_fwhm(ax):
+    """Add the fibre hole size as a text-only legend entry (no line drawn, axis limits unchanged)."""
+    ax.plot([], [], " ", label=f"fibre hole FWHM = {c.FIBER_FWHM_PX:g} px ({c.FIBER_FWHM_ARCSEC:.2f}\")")
+    return ax
+
+
 def plot_fwhm_comparison(ax, true_fwhm, fit_fwhm, label="fitted", fmt="o-", one_to_one=True,
-                         title="Fitted vs true FWHM", ylim=None, **plot_kwargs):
+                         title="Fitted vs true FWHM", ylim=None, show_fibre=True, **plot_kwargs):
     """Fitted FWHM vs true FWHM on an existing axis, optionally with the 1:1 line.
 
     Call repeatedly on the same axis (one_to_one=False after the first) to overlay several curves.
@@ -71,6 +77,8 @@ def plot_fwhm_comparison(ax, true_fwhm, fit_fwhm, label="fitted", fmt="o-", one_
     ax.plot(true_fwhm, fit_fwhm, fmt, label=label, **plot_kwargs)
     if one_to_one:
         ax.plot(true_fwhm, true_fwhm, "k--", label="1:1")
+    if show_fibre:
+        mark_fibre_fwhm(ax)
     ax.set_xlabel("True FWHM (arcsec)")
     ax.set_ylabel("Fitted FWHM (arcsec)")
     if title:
@@ -81,16 +89,24 @@ def plot_fwhm_comparison(ax, true_fwhm, fit_fwhm, label="fitted", fmt="o-", one_
 
 
 def plot_offset_recovery(ax, true_fwhm, dx_px, true_dx_px, dy_px=None, dx_label="fitted dx",
-                         title="Recovered star offset", **plot_kwargs):
-    """Recovered offset (px) vs true FWHM with reference lines for the true dx (and dy = 0 if dy given)."""
+                         title="Recovered star offset", show_fibre=True, margin_px=2.0, **plot_kwargs):
+    """Recovered offset (px) vs true FWHM with reference lines for the true dx (and dy = 0 if dy given).
+
+    The y-axis shows margin_px pixels either side of the true offsets (0 and true_dx_px), so wild
+    failed fits don't squash the plot. Set margin_px=None to autoscale instead.
+    """
     ax.plot(true_fwhm, dx_px, "o-", label=dx_label, **plot_kwargs)
     if dy_px is not None:
         ax.plot(true_fwhm, dy_px, "s-", label="fitted dy", **plot_kwargs)
     ax.axhline(true_dx_px, color="k", ls="--", label=f"true dx = {true_dx_px:g} px")
     if dy_px is not None:
         ax.axhline(0, color="grey", ls=":", label="true dy = 0 px")
+    if show_fibre:
+        mark_fibre_fwhm(ax)
     ax.set_xlabel("True FWHM (arcsec)")
     ax.set_ylabel("Fitted offset (px)")
+    if margin_px is not None:
+        ax.set_ylim(min(0, true_dx_px) - margin_px, max(0, true_dx_px) + margin_px)
     if title:
         ax.set_title(title)
     return ax
@@ -106,15 +122,35 @@ def fit_results_to_arrays(results):
     return true_fwhm, fit_fwhm, dx_px, dy_px, offset
 
 
-def plot_fwhm_and_offset(results, true_dx_px, suptitle=None, figsize=(12, 4), fwhm_ylim=None):
-    """Two-panel figure from a FWHM sweep: fitted vs true FWHM (left), recovered dx/dy (right)."""
+def plot_snr(ax, true_fwhm, snr, title="SNR of light used in the fit"):
+    """SNR vs true FWHM on an existing axis (log y-axis)."""
+    ax.plot(true_fwhm, snr, "o-", color="purple")
+    ax.set_yscale("log")
+    ax.set_xlabel("True FWHM (arcsec)")
+    ax.set_ylabel("SNR")
+    ax.grid(True, which="both", alpha=0.3)
+    if title:
+        ax.set_title(title)
+    return ax
+
+
+def plot_fwhm_and_offset(results, true_dx_px, suptitle=None, figsize=None, fwhm_ylim=None,
+                         offset_margin_px=2.0, snr=None, snr_fwhm=None):
+    """Figure from a FWHM sweep: fitted vs true FWHM, recovered dx/dy, and optionally SNR vs FWHM.
+
+    snr, snr_fwhm: SNR values and the true FWHMs they belong to. If given, a third panel is added.
+    """
     true_fwhm, fit_fwhm, dx_px, dy_px, _ = fit_results_to_arrays(results)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize)
+    n_panels = 2 if snr is None else 3
+    fig, axes = plt.subplots(1, n_panels, figsize=figsize or (6 * n_panels, 4))
+    ax1, ax2 = axes[0], axes[1]
     plot_fwhm_comparison(ax1, true_fwhm, fit_fwhm, ylim=fwhm_ylim)
     ax1.legend()
-    plot_offset_recovery(ax2, true_fwhm, dx_px, true_dx_px, dy_px=dy_px)
+    plot_offset_recovery(ax2, true_fwhm, dx_px, true_dx_px, dy_px=dy_px, margin_px=offset_margin_px)
     ax2.legend()
+    if snr is not None:
+        plot_snr(axes[2], snr_fwhm if snr_fwhm is not None else true_fwhm, snr)
     if suptitle:
         fig.suptitle(suptitle)
     fig.tight_layout()
-    return fig, (ax1, ax2)
+    return fig, axes
