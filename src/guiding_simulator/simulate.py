@@ -80,18 +80,32 @@ def simulate_star_with_fibre_hole(x0, y0, fwhm_arcsec):
     image = camera_readout(light_with_hole)
     return image
 
-def simulate_noisy_image(x0, y0, fwhm_arcsec, noise_frac):
-    """Simulate a camera frame with white read noise, then subtract the bias as a real reduction would.
+def simulate_noisy_image(x0: float, y0: float, fwhm_arcsec: float, star_electrons: float = 10000, photon_noise: bool = True, read_noise: bool = True):
 
-    - The star (with fibre hole) sits on a constant camera bias level (c.CAMERA_BIAS_ADU).
-    - White Gaussian noise with sigma = noise_frac * observed star peak is added to every pixel.
-    - camera_readout rounds and saturates; the bias keeps all pixels positive, so nothing is clipped at 0.
-    - The bias is then subtracted, leaving zero-mean noise for the fit.
+    """Simulate a camera frame with white read noise. The star (with fibre hole) sits on a constant camera bias level (c.CAMERA_BIAS_ADU).
+    White Gaussian noise with sigma = noise_frac * observed star peak is added to every pixel.
+
+    Parameters:
+    - star_electrons: total light from the star in one frame, in electrons, before the hole.
+    - photon_noise: each pixel gets a Poisson draw around its expected electrons.
+    - read_noise: each pixel gets Gaussian noise of READ_NOISE_E electrons.
     """
-    light = cut_fibre_hole(make_gaussian_star(x0, y0, fwhm_arcsec))
-    sigma = noise_frac * light.max()            # peak of the star as seen by the camera (i.e. outside the hole)
-    raw = light + c.CAMERA_BIAS_ADU + rng.normal(0.0, sigma, light.shape)
-    if raw.min() < 0:
-        print(f"warning: {np.sum(raw < 0)} pixels below 0 (noise too large for bias) - they will be clipped")
-    frame = camera_readout(np.clip(raw, 0, None))
-    return frame.astype(float) - c.CAMERA_BIAS_ADU
+
+    # 1. expected electrons in each pixel (star with the hole cut out)
+    light_e = cut_fibre_hole(make_gaussian_star(x0, y0, fwhm_arcsec, total_counts=star_electrons))
+
+    # 2. photon noise: the actual number of electrons is a Poisson draw
+    if photon_noise:
+        electrons = rng.poisson(light_e).astype(float)
+    else:
+        electrons = light_e.copy()
+
+    # 3. read noise: the same for every pixel, independent of the star
+    if read_noise:
+        electrons += rng.normal(0.0, c.READ_NOISE_E, light_e.shape)
+
+    # 4. camera electronics: electrons -> ADU, add bias, round and clip
+    adu = electrons / c.GAIN_E_PER_ADU + c.CAMERA_BIAS_ADU
+    frame = camera_readout(np.clip(adu, 0, None))
+
+    return frame # raw frame, bias included.
