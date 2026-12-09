@@ -15,11 +15,11 @@ from scipy.optimize import curve_fit
 from guiding_simulator import constants as c
 
 
-def gaussian_2d(xy, amplitude, x0, y0, sigma):
-    """Round 2D Gaussian. xy is a pair (x, y) of pixel coordinate arrays."""
+def gaussian_2d(xy, amplitude, x0, y0, sigma, background):
+    """Round 2D Gaussian on a constant background. xy is a pair (x, y) of pixel coordinate arrays."""
     x, y = xy
     r_squared = (x - x0) ** 2 + (y - y0) ** 2
-    return amplitude * np.exp(-r_squared / (2 * sigma**2))
+    return amplitude * np.exp(-r_squared / (2 * sigma**2)) + background
 
 
 def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES / 2,
@@ -31,7 +31,9 @@ def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES /
     - hole_x, hole_y: centre of the fibre hole in pixels.
     - hole_radius: radius of the fibre hole in pixels.
     - roi_radius: only pixels this close to the hole are used.
+    The background level (bias, dark, sky) is fitted as a free constant, so nothing needs subtracting first.
     """
+
     # Step 1: distance of every pixel from the fibre centre
     y, x = np.indices(image.shape)
     r = np.sqrt((x - hole_x) ** 2 + (y - hole_y) ** 2)
@@ -40,14 +42,17 @@ def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES /
     use = (r > hole_radius + 1) & (r < roi_radius)
     xs, ys, data = x[use], y[use], image[use].astype(float) # pick out pixels that are in the ring around the hole
 
-    # Step 3: starting guess, the brightness-weighted average position of the ring
-    x_guess = np.sum(data * xs) / np.sum(data)
-    y_guess = np.sum(data * ys) / np.sum(data)
-    guess = [data.max(), x_guess, y_guess, hole_radius / 2]
+    # Step 3: starting guess. Background from the faintest ring pixels, centre from the
+    # brightness-weighted average position of the light above that background
+    bg_guess = np.percentile(data, 10)
+    weights = np.clip(data - bg_guess, 0, None)
+    x_guess = np.sum(weights * xs) / np.sum(weights)
+    y_guess = np.sum(weights * ys) / np.sum(weights)
+    guess = [data.max() - bg_guess, x_guess, y_guess, hole_radius / 2, bg_guess]
 
     # Step 4: fit the Gaussian to the ring of pixels
     params, cov = curve_fit(gaussian_2d, (xs, ys), data, p0=guess)
-    amplitude, x0, y0, sigma = params
+    amplitude, x0, y0, sigma, background = params
     x0_err, y0_err = np.sqrt(np.diag(cov))[1:3]
 
     # Step 5: offset of the star from the fibre centre
@@ -61,7 +66,7 @@ def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES /
     }
 
 def find_fibre_hole(image):
-    """Find the centre of the fibre hole in the image.
+    """Find the centre of the fibre hole in the image as centre of fibre is set to zero.
 
     Parameters:
     - image: 2D camera image (counts).
@@ -70,9 +75,13 @@ def find_fibre_hole(image):
     - (hole_x, hole_y): coordinates of the fibre hole centre in pixels.
     """
     # Step 1: threshold the image to find dark pixels (the hole)
-    threshold = np.percentile(image, 5)  # take the darkest 5% of pixels
-    dark_pixels = np.where(image < threshold)
+    threshold = 0  # take the darkest 5% of pixels
+    dark_pixels = np.where(image == threshold)
 
     # Step 2: compute the centroid of the dark pixels
     hole_y, hole_x = np.mean(dark_pixels[0]), np.mean(dark_pixels[1])
-    return hole_x, hole_y
+
+    # Step 3: return the radius of the fibre hole in pixels
+    radius = np.sqrt(np.mean((dark_pixels[1] - hole_x) ** 2 + (dark_pixels[0] - hole_y) ** 2))
+
+    return hole_x, hole_y, radius
