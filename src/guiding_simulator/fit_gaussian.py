@@ -23,7 +23,7 @@ def gaussian_2d(xy, amplitude, x0, y0, sigma, background):
 
 
 def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES / 2,
-                         hole_radius=c.FIBER_DEFAULT_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
+                         hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
     """Fit a Gaussian to the light around the fibre hole and return the star's offset.
 
     Parameters:

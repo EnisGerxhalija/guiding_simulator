@@ -23,13 +23,13 @@ def make_gaussian_star(x0, y0, fwhm_arcsec, total_electrons=c.STAR_ELECTRONS):
     return calculate_star_peak(fwhm_arcsec, total_electrons) * np.exp(-r_squared / (2 * sigma**2))
 
 
-def cut_fibre_hole(light, centre_hole_x = c.CAMERA_XRES/2, centre_hole_y = c.CAMERA_YRES/2, radius=c.FIBER_DEFAULT_RADIUS_PX):
+def cut_fibre_hole(light, centre_hole_x = c.CAMERA_XRES/2, centre_hole_y = c.CAMERA_YRES/2, radius=c.DEFAULT_FIBER_RADIUS_PX):
     """Return a copy of the light with everything inside the fibre hole removed.
     
     parameters:
     - light: 2D numpy array representing the light intensity.
     - centre_hole_x, centre_hole_y: The center of the fibre hole in pixel coordinates.
-    - radius: The radius of the fibre hole in pixels (default is FIBER_DEFAULT_RADIUS_PX).
+    - radius: The radius of the fibre hole in pixels (default is DEFAULT_FIBER_RADIUS_PX).
     returns:
     - A 2D numpy array representing the light with the fibre hole removed.
     """
@@ -55,7 +55,7 @@ def star_electrons_with_hole(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c
 
 def electrons_to_adu(electrons, bias_adu=0.0):
     """Camera electronics: electrons -> ADU via the gain, add an optional constant bias, then digitise."""
-    return camera_readout(electrons / c.GAIN_E_PER_ADU + bias_adu)
+    return camera_readout(electrons / c.GAIN_E_PER_ADU)
 
 
 def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
@@ -70,7 +70,6 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
     - photon_noise: replace each pixel by a Poisson draw around its expected electrons.
     - read_noise: add Gaussian read noise of TEMPORAL_DARK_NOISE electrons to every pixel.
     - bias_adu: constant bias added to every pixel (0 = none; use c.CAMERA_BIAS_ADU to add the camera bias).
-      If used, pass the same value as `background` to fit_clipped_gaussian.
     - hole_x, hole_y: centre of the fibre hole in pixels.
     With both noise flags off this is the ideal (noiseless) frame.
     """
@@ -79,4 +78,31 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
         electrons = rng.poisson(electrons).astype(float)
     if read_noise:
         electrons = electrons + rng.normal(0.0, c.TEMPORAL_DARK_NOISE, electrons.shape)
-    return electrons_to_adu(electrons, bias_adu)
+
+    if bias_adu != 0.0:
+        electrons = electrons + bias_adu * c.GAIN_E_PER_ADU
+    return electrons_to_adu(electrons)
+
+
+def fit_region_snr(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
+                   photon_noise=True, read_noise=True,
+                   hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2,
+                   hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
+    """Signal-to-noise of the star light in the pixels the fit uses (the ring around the hole).
+
+    SNR = S / sqrt(S + N_pix * read_noise^2), where S is the star's electrons in the ring.
+    The photon (S) and read-noise terms are only included when that noise source is on.
+    Returns inf when no noise is switched on.
+    """
+    electrons = star_electrons_with_hole(fwhm_arcsec, dx_px, dy_px, star_electrons, hole_x, hole_y)
+    y, x = np.indices(electrons.shape)
+    r = np.sqrt((x - hole_x) ** 2 + (y - hole_y) ** 2)
+    ring = (r > hole_radius + 1) & (r < roi_radius)  # same pixels as fit_clipped_gaussian
+
+    signal = electrons[ring].sum()
+    noise_squared = 0.0
+    if photon_noise:
+        noise_squared += signal
+    if read_noise:
+        noise_squared += ring.sum() * c.TEMPORAL_DARK_NOISE**2
+    return signal / np.sqrt(noise_squared) if noise_squared > 0 else np.inf

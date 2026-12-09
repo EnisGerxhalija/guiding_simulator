@@ -1,12 +1,12 @@
 import numpy as np
 
 # Fiber / search geometry
-FIBER_DEFAULT_RADIUS_PX = 15 # PIXELS
+DEFAULT_FIBER_RADIUS_PX = 15 # PIXELS
 DEFAULT_SEARCH_RADIUS_PX = 60.0 # PIXELS
 ARCSEC_PER_PX = 0.0635 # ARCS PER PIXEL
 
 # The fibre hole is a hard-edged disc (top-hat), so its FWHM is simply its diameter
-FIBER_FWHM_PX = 2 * FIBER_DEFAULT_RADIUS_PX # = 30 PIXELS
+FIBER_FWHM_PX = 2 * DEFAULT_FIBER_RADIUS_PX # = 30 PIXELS
 FIBER_FWHM_ARCSEC = FIBER_FWHM_PX * ARCSEC_PER_PX # = 1.905 ARCSEC
 
 # Camera sensor
