@@ -3,43 +3,25 @@ import numpy as np
 
 rng = np.random.default_rng(seed=42)             # fixed seed so results are reproducible
 
-
 def fwhm_arcsec_to_sigma_px(fwhm_arcsec):
     """Convert a seeing FWHM in arcseconds to a Gaussian sigma in pixels."""
     fwhm_px = fwhm_arcsec / c.ARCSEC_PER_PX
     sigma_px = fwhm_px / c.FWHM_PER_SIGMA
     return sigma_px
 
-def calculate_star_peak(fwhm_arcsec, total_counts = 100000):
-    """Calculate the peak brightness of a star given its total counts and FWHM in arcseconds.
-    
-    Parameters:
-    - total_counts: total counts of the star in pixel values.
-    - fwhm_arcsec: The full width at half maximum of the star in arcseconds.
-    
-    Returns:
-    - The peak brightness of the star in pixel values.
-    """
+def calculate_star_peak(fwhm_arcsec, total_electrons=c.STAR_ELECTRONS):
+    """Peak electrons per pixel of a round Gaussian star holding `total_electrons` in total."""
     sigma_px = fwhm_arcsec_to_sigma_px(fwhm_arcsec)
-    peak_brightness = total_counts / (2 * np.pi * sigma_px**2)
+    return total_electrons / (2 * np.pi * sigma_px**2)
 
-    return peak_brightness
 
-def make_gaussian_star(x0, y0, fwhm_arcsec):
-    """Return a pure light image containing one round Gaussian star.
-    Parameters:
-    - x0, y0: The center of the star in pixel coordinates.
-    - fwhm_arcsec: The full width at half maximum of the star in arcseconds.
-    - peak: The peak brightness of the star in pixel values.
-    Returns:
-    - A 2D numpy array representing the camera image with the Gaussian star.
-    """
-
+def make_gaussian_star(x0, y0, fwhm_arcsec, total_electrons=c.STAR_ELECTRONS):
+    """Return the expected electrons per pixel for one round Gaussian star centred on (x0, y0)."""
     sigma = fwhm_arcsec_to_sigma_px(fwhm_arcsec)
-    y, x = np.indices((c.CAMERA_YRES, c.CAMERA_XRES)) # create a grid of pixel coordinates (first row index, second column index)
-    r_squared = (x - x0) ** 2 + (y - y0) ** 2 # squared distance from the center of the star
-    image = calculate_star_peak(fwhm_arcsec) * np.exp(-r_squared / (2 * sigma**2)) # gaussian function
-    return image
+    y, x = np.indices((c.CAMERA_YRES, c.CAMERA_XRES)) # grid of pixel coordinates (row index, column index)
+    r_squared = (x - x0) ** 2 + (y - y0) ** 2 # squared distance from the centre of the star
+    return calculate_star_peak(fwhm_arcsec, total_electrons) * np.exp(-r_squared / (2 * sigma**2))
+
 
 def cut_fibre_hole(light, centre_hole_x = c.CAMERA_XRES/2, centre_hole_y = c.CAMERA_YRES/2, radius=c.FIBER_DEFAULT_RADIUS_PX):
     """Return a copy of the light with everything inside the fibre hole removed.
@@ -52,60 +34,47 @@ def cut_fibre_hole(light, centre_hole_x = c.CAMERA_XRES/2, centre_hole_y = c.CAM
     - A 2D numpy array representing the light with the fibre hole removed.
     """
     y, x = np.indices(light.shape) # create a grid of pixel coordinates (first row index, second column index)
-    r_squared = (x - centre_hole_x) ** 2 + (y - centre_hole_y) ** 2 # squared distance from the center of the hole
-    r = np.sqrt(r_squared) # distance from the centre of the hole
+    r = np.sqrt((x - centre_hole_x) ** 2 + (y - centre_hole_y) ** 2) # distance from the centre of the hole
     coverage = np.clip(radius + 0.5 - r, 0, 1) # fraction of each pixel inside the hole (1 inside, 0 outside, ramp at the edge)
-    light_with_hole = light * (1 - coverage) # keep only the fraction of light outside the hole
-    return light_with_hole
+    return light * (1 - coverage) # keep only the fraction of light outside the hole
 
-def camera_readout(light):
-    """Turn light into what the camera records: capped at 4095, rounded to whole numbers."""
-    
-    light = np.minimum(light, c.CAMERA_MAX_PIXEL_VALUE)
-    counts = np.round(light).astype(np.uint16)
-    return counts
 
-def simulate_star_with_fibre_hole(x0, y0, fwhm_arcsec):
-    """Simulate a star with a fibre hole and return the camera image.
-    
-    Parameters:
-    - x0, y0: The center of the star in pixel coordinates.
-    - fwhm_arcsec: The full width at half maximum of the star in arcseconds.
-    
-    Returns:
-    - A 2D numpy array representing the camera image with the Gaussian star and fibre hole.
-    """
-    light = make_gaussian_star(x0, y0, fwhm_arcsec)
-    light_with_hole = cut_fibre_hole(light)
-    image = camera_readout(light_with_hole)
-    return image
+def camera_readout(adu):
+    """Final digitisation: cap at the 12-bit maximum, clip negatives, round to whole counts."""
+    adu = np.clip(adu, 0, c.CAMERA_MAX_PIXEL_VALUE)
+    return np.round(adu).astype(np.uint16)
 
-def simulate_noisy_image(x0: float, y0: float, fwhm_arcsec: float, star_electrons: float = 10000, photon_noise: bool = True, read_noise: bool = True):
 
-    """Simulate a camera frame with white read noise. The star (with fibre hole) sits on a constant camera bias level (c.CAMERA_BIAS_ADU).
-    White Gaussian noise with sigma = noise_frac * observed star peak is added to every pixel.
+# --- full simulation pipeline: electrons -> (noise) -> ADU ------------------------------------------------------
+def star_electrons_with_hole(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
+                             hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2):
+    """Expected electrons per pixel: star offset by (dx_px, dy_px) from the hole centre, hole cut out. No noise."""
+    light = make_gaussian_star(hole_x + dx_px, hole_y + dy_px, fwhm_arcsec, total_electrons=star_electrons)
+    return cut_fibre_hole(light, hole_x, hole_y)
+
+
+def electrons_to_adu(electrons):
+    """Camera electronics: electrons -> ADU via the gain, add the bias, then digitise."""
+    return camera_readout(electrons / c.GAIN_E_PER_ADU + c.CAMERA_BIAS_ADU)
+
+
+def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
+                   photon_noise=False, read_noise=False,
+                   hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2):
+    """Simulate a raw camera frame (ADU, bias included).
 
     Parameters:
-    - star_electrons: total light from the star in one frame, in electrons, before the hole.
-    - photon_noise: each pixel gets a Poisson draw around its expected electrons.
-    - read_noise: each pixel gets Gaussian noise of READ_NOISE_E electrons.
+    - fwhm_arcsec: star FWHM in arcseconds.
+    - dx_px, dy_px: offset of the star from the fibre hole centre, in pixels.
+    - star_electrons: total electrons from the star in one frame, before the hole.
+    - photon_noise: replace each pixel by a Poisson draw around its expected electrons.
+    - read_noise: add Gaussian read noise of TEMPORAL_DARK_NOISE electrons to every pixel.
+    - hole_x, hole_y: centre of the fibre hole in pixels.
+    With both noise flags off this is the ideal (noiseless) frame.
     """
-
-    # 1. expected electrons in each pixel (star with the hole cut out)
-    light_e = cut_fibre_hole(make_gaussian_star(x0, y0, fwhm_arcsec, total_counts=star_electrons))
-
-    # 2. photon noise: the actual number of electrons is a Poisson draw
+    electrons = star_electrons_with_hole(fwhm_arcsec, dx_px, dy_px, star_electrons, hole_x, hole_y)
     if photon_noise:
-        electrons = rng.poisson(light_e).astype(float)
-    else:
-        electrons = light_e.copy()
-
-    # 3. read noise: the same for every pixel, independent of the star
+        electrons = rng.poisson(electrons).astype(float)
     if read_noise:
-        electrons += rng.normal(0.0, c.READ_NOISE_E, light_e.shape)
-
-    # 4. camera electronics: electrons -> ADU, add bias, round and clip
-    adu = electrons / c.GAIN_E_PER_ADU + c.CAMERA_BIAS_ADU
-    frame = camera_readout(np.clip(adu, 0, None))
-
-    return frame # raw frame, bias included.
+        electrons = electrons + rng.normal(0.0, c.TEMPORAL_DARK_NOISE, electrons.shape)
+    return electrons_to_adu(electrons)
