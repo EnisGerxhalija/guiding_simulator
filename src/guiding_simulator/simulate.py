@@ -53,15 +53,15 @@ def star_electrons_with_hole(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c
     return cut_fibre_hole(light, hole_x, hole_y)
 
 
-def electrons_to_adu(electrons):
-    """Camera electronics: electrons -> ADU via the gain, add the bias, then digitise."""
-    return camera_readout(electrons / c.GAIN_E_PER_ADU + c.CAMERA_BIAS_ADU)
+def electrons_to_adu(electrons, bias_adu=0.0):
+    """Camera electronics: electrons -> ADU via the gain, add an optional constant bias, then digitise."""
+    return camera_readout(electrons / c.GAIN_E_PER_ADU + bias_adu)
 
 
 def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
-                   photon_noise=False, read_noise=False,
+                   photon_noise=False, read_noise=False, bias_adu=0.0,
                    hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2):
-    """Simulate a raw camera frame (ADU, bias included).
+    """Simulate a raw camera frame in ADU.
 
     Parameters:
     - fwhm_arcsec: star FWHM in arcseconds.
@@ -69,6 +69,8 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
     - star_electrons: total electrons from the star in one frame, before the hole.
     - photon_noise: replace each pixel by a Poisson draw around its expected electrons.
     - read_noise: add Gaussian read noise of TEMPORAL_DARK_NOISE electrons to every pixel.
+    - bias_adu: constant bias added to every pixel (0 = none; use c.CAMERA_BIAS_ADU to add the camera bias).
+      If used, pass the same value as `background` to fit_clipped_gaussian.
     - hole_x, hole_y: centre of the fibre hole in pixels.
     With both noise flags off this is the ideal (noiseless) frame.
     """
@@ -77,4 +79,4 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
         electrons = rng.poisson(electrons).astype(float)
     if read_noise:
         electrons = electrons + rng.normal(0.0, c.TEMPORAL_DARK_NOISE, electrons.shape)
-    return electrons_to_adu(electrons)
+    return electrons_to_adu(electrons, bias_adu)
