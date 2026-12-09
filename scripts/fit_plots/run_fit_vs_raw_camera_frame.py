@@ -10,7 +10,6 @@ from guiding_simulator.plotting import plot_fit_on_frame
 # --- settings -------------------------------------------------
 path = '/Users/enisgerxhaljia/PythonProjects/guiding_simulator/data/raw/harps3_cics_tiptilt_cameraa_observation_raw32_20261123T140425.876Z.raw32'
 img = np.fromfile(path, dtype='<u4').reshape(c.CAMERA_YRES, c.CAMERA_XRES).astype(float)
-
 x0, y0, r0 = find_fibre_hole(img)  # center of the camera sensor
 
 # --- fit a gaussian to the raw camera frame ---------------------------------------------------------------------
