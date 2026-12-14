@@ -53,8 +53,8 @@ def star_electrons_with_hole(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c
     return cut_fibre_hole(light, hole_x, hole_y)
 
 
-def electrons_to_adu(electrons, bias_adu=0.0):
-    """Camera electronics: electrons -> ADU via the gain, add an optional constant bias, then digitise."""
+def electrons_to_adu(electrons):
+    """Camera electronics: electrons -> ADU via the gain, then digitise."""
     return camera_readout(electrons / c.GAIN_E_PER_ADU)
 
 
@@ -69,7 +69,7 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
     - star_electrons: total electrons from the star in one frame, before the hole.
     - photon_noise: replace each pixel by a Poisson draw around its expected electrons.
     - read_noise: add Gaussian read noise of TEMPORAL_DARK_NOISE electrons to every pixel.
-    - bias_adu: constant bias added to every pixel (0 = none; use c.CAMERA_BIAS_ADU to add the camera bias).
+    - bias_adu: constant bias added to every pixel (0 = none; use c.BIAS_ADU to add the camera bias).
     - hole_x, hole_y: centre of the fibre hole in pixels.
     With both noise flags off this is the ideal (noiseless) frame.
     """
@@ -90,7 +90,7 @@ def fit_region_snr(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
                    hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
     """Signal-to-noise of the star light in the pixels the fit uses (the ring around the hole).
 
-    SNR = S / sqrt(S + N_pix * read_noise^2), where S is the star's electrons in the ring.
+    SNR = S / sqrt( N_pix * read_noise^2), where S is the star's electrons in the ring.
     The photon (S) and read-noise terms are only included when that noise source is on.
     Returns inf when no noise is switched on.
     """

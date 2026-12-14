@@ -34,3 +34,4 @@ def cics_ring_centroid(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES / 2
     dx = np.sum(light * weight * xp[ring]) / total_light
     dy = np.sum(light * weight * yp[ring]) / total_light
     return dx, dy
+

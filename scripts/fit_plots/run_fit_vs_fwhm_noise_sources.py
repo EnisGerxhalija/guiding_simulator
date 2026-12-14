@@ -1,7 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from guiding_simulator import constants as c
 from guiding_simulator.simulate import simulate_frame, fit_region_snr
 from guiding_simulator.fit_gaussian import fit_clipped_gaussian
 from guiding_simulator import save_figs as sf
