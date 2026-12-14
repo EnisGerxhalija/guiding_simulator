@@ -1,15 +1,13 @@
-from pathlib import Path
-
-import numpy as np
 import matplotlib.pyplot as plt
 
 from guiding_simulator import constants as c
 from guiding_simulator.fit_gaussian import find_fibre_hole, fit_clipped_gaussian
 from guiding_simulator import save_figs as sf
-from guiding_simulator.plotting import plot_fit_on_frame
+from guiding_simulator.plotting import plot_fit_on_frame, overlay_cics_on_frame
+from guiding_simulator.cics_centroid import cics_ring_centroid
+from guiding_simulator.raw_frame import load_raw_frame
 # --- settings -------------------------------------------------
-path = '/Users/enisgerxhaljia/PythonProjects/guiding_simulator/data/raw/harps3_cics_tiptilt_cameraa_observation_raw32_20261123T140425.876Z.raw32'
-img = np.fromfile(path, dtype='<u4').reshape(c.CAMERA_YRES, c.CAMERA_XRES).astype(float)
+img = load_raw_frame().astype(float)
 x0, y0, r0 = find_fibre_hole(img)  # center of the camera sensor
 
 # --- fit a gaussian to the raw camera frame ---------------------------------------------------------------------
@@ -24,7 +22,11 @@ print(f"Offset: dx = {fit['dx_arcsec']:.3f}, dy = {fit['dy_arcsec']:.3f}, |r| = 
 
 # --- plot raw frame with fitted centre and FWHM -----------------------------------------------------------------
 
-fig, (_) =plot_fit_on_frame(img, fit, centre_x=x0, centre_y=y0)
+fig, ax = plot_fit_on_frame(img, fit, centre_x=x0, centre_y=y0)
+
+# --- overlay the CICS ring centroid to compare with the curve fit -----------------------------------------------
+cics_dx, cics_dy = cics_ring_centroid(img, hole_x=x0, hole_y=y0, hole_radius=r0)
+overlay_cics_on_frame(ax, x0, y0, cics_dx, cics_dy)
 
 # --- save figure to outputs/figures -----------------------------------------------------------------------------
 sf.save_figure(fig, "fit_raw_camera_frame.png")
