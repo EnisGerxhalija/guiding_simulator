@@ -168,3 +168,10 @@ def overlay_cics_offset(ax, cics_results, verbose=True):
     if verbose:
         for fwhm, dx, dy in cics_results:
             print(f"FWHM {fwhm:.2f}\" : CICS dx = {dx:+.4f} px, dy = {dy:+.4f} px")
+
+
+def overlay_cics_on_frame(ax, hole_x, hole_y, cics_dx, cics_dy, color="cyan"):
+    """Mark the CICS ring centroid (hole centre + dx, dy) on a frame plotted by plot_fit_on_frame."""
+    ax.plot(hole_x + cics_dx, hole_y + cics_dy, "x", ms=10, color=color, label="CICS centroid")
+    ax.legend()
+    print(f"CICS: dx = {cics_dx:+.4f} px, dy = {cics_dy:+.4f} px")
