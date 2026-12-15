@@ -4,8 +4,8 @@ import matplotlib.pyplot as plt
 from guiding_simulator.simulate import simulate_frame
 from guiding_simulator.fit_gaussian import fit_clipped_gaussian
 from guiding_simulator import save_figs as sf
-from guiding_simulator.plotting import plot_fwhm_and_offset, overlay_cics_offset
-from guiding_simulator.cics_centroid import cics_ring_centroid
+from guiding_simulator.plotting import plot_fwhm_and_offset
+
 
 # --- simulation settings: one case per figure, no noise ---------------------------------------------------------
 # each case: (offset along x in px, true FWHMs in arcsec, fitted-FWHM y-limits, figure title, output file)
@@ -20,7 +20,7 @@ for offset_px, fwhm_arcsecs, suptitle, filename in cases:
     # --- run the simulation + fit for each FWHM -----------------------------------------------------------------
     results = []  # place to store results of each fit
     for fwhm_arcsec in fwhm_arcsecs:
-        image = simulate_frame(fwhm_arcsec, dx_px=offset_px)  # simulate the star image with a fibre hole
+        image = simulate_frame(fwhm_arcsec, dx_px=offset_px, hole_cut=True)  # simulate the star image with a fibre hole
         try:
             fit = fit_clipped_gaussian(image)  # fit a clipped Gaussian to the simulated image
         except RuntimeError as err:  # curve_fit failed to converge

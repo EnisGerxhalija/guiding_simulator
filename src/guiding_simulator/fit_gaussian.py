@@ -23,7 +23,8 @@ def gaussian_2d(xy, amplitude, x0, y0, sigma, background):
 
 
 def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES / 2,
-                         hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX):
+                         hole_radius=c.DEFAULT_FIBER_RADIUS_PX, roi_radius=c.DEFAULT_SEARCH_RADIUS_PX,
+                         keep_pixels_inside_hole=False):
     """Fit a Gaussian to the light around the fibre hole and return the star's offset.
 
     Parameters:
@@ -39,7 +40,11 @@ def fit_clipped_gaussian(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA_YRES /
     r = np.sqrt((x - hole_x) ** 2 + (y - hole_y) ** 2)
 
     # Step 2: keep pixels that are near the hole but NOT inside it,
-    use = (r > hole_radius + 1) & (r < roi_radius)
+    if keep_pixels_inside_hole:
+        use = r < roi_radius
+    else:
+        use = (r > hole_radius + 1) & (r < roi_radius)
+    
     xs, ys, data = x[use], y[use], image[use].astype(float) # pick out pixels that are in the ring around the hole
 
     # Step 3: starting guess. Background from the faintest ring pixels, centre from the
@@ -72,16 +77,16 @@ def find_fibre_hole(image):
     - image: 2D camera image (counts).
 
     Returns:
-    - (hole_x, hole_y): coordinates of the fibre hole centre in pixels.
+    - (hole_x, hole_y, radius): centre of the fibre hole and its RMS radius, in pixels.
     """
     # Step 1: threshold the image to find dark pixels (the hole)
-    threshold = 0  # take the darkest 5% of pixels
+    threshold = 0  # pixels inside the hole read exactly zero
     dark_pixels = np.where(image == threshold)
 
     # Step 2: compute the centroid of the dark pixels
     hole_y, hole_x = np.mean(dark_pixels[0]), np.mean(dark_pixels[1])
 
-    # Step 3: return the radius of the fibre hole in pixels
+    # Step 3: radius of the fibre hole in pixels
     radius = np.sqrt(np.mean((dark_pixels[1] - hole_x) ** 2 + (dark_pixels[0] - hole_y) ** 2))
 
     return hole_x, hole_y, radius
