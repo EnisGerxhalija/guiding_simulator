@@ -48,10 +48,18 @@ def camera_readout(adu):
 # --- full simulation pipeline: electrons -> (noise) -> ADU ------------------------------------------------------
 def star_electrons_with_hole(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
                              hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2):
-    """Expected electrons per pixel: star offset by (dx_px, dy_px) from the hole centre, hole cut out. No noise."""
+    """Expected electrons per pixel: star offset by (dx_px, dy_px) from the hole centre, hole cut out. No noise.
+    
+    Parameters:
+    - fwhm_arcsec: star FWHM in arcseconds.
+    - dx_px, dy_px: offset of the star from the fibre hole centre, in pixels.
+    - star_electrons: total electrons from the star in one frame, before the hole.
+    - hole_x, hole_y: centre of the fibre hole in pixels.
+    Returns:
+    - A 2D numpy array representing the expected electrons per pixel after cutting out the fibre hole.
+    """
     light = make_gaussian_star(hole_x + dx_px, hole_y + dy_px, fwhm_arcsec, total_electrons=star_electrons)
     return cut_fibre_hole(light, hole_x, hole_y)
-
 
 def electrons_to_adu(electrons):
     """Camera electronics: electrons -> ADU via the gain, then digitise."""
@@ -60,7 +68,7 @@ def electrons_to_adu(electrons):
 
 def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELECTRONS,
                    photon_noise=False, read_noise=False, bias_adu=0.0,
-                   hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2):
+                   hole_x=c.CAMERA_XRES/2, hole_y=c.CAMERA_YRES/2, hole_cut=True):
     """Simulate a raw camera frame in ADU.
 
     Parameters:
@@ -73,7 +81,11 @@ def simulate_frame(fwhm_arcsec, dx_px=0.0, dy_px=0.0, star_electrons=c.STAR_ELEC
     - hole_x, hole_y: centre of the fibre hole in pixels.
     With both noise flags off this is the ideal (noiseless) frame.
     """
-    electrons = star_electrons_with_hole(fwhm_arcsec, dx_px, dy_px, star_electrons, hole_x, hole_y)
+    if hole_cut:
+        electrons = star_electrons_with_hole(fwhm_arcsec, dx_px, dy_px, star_electrons, hole_x, hole_y)
+    else:
+        electrons = make_gaussian_star(hole_x + dx_px, hole_y + dy_px, fwhm_arcsec, total_electrons=star_electrons)
+    
     if photon_noise:
         electrons = rng.poisson(electrons).astype(float)
     if read_noise:
