@@ -2,13 +2,14 @@ import numpy as np
 
 from guiding_simulator import save_figs as sf
 from guiding_simulator.simulate import simulate_frame
-from guiding_simulator.cics_centroid import simple_centre_of_mass, cics_ring_centroid
+from guiding_simulator.cics_centroid import modified_cics_ring_centroid, simple_centre_of_mass, cics_ring_centroid
 
 fwhm_arcsecs = np.linspace(0.6, 1.2, 7)     # true star FWHMs in arcseconds
 dx_px = np.linspace(0.0, 60.0, 13)          # starting star offset from fibre centre along x (pixels)
 n_corrections = 7
 
-methods = {"simple": simple_centre_of_mass, "weighted": cics_ring_centroid}
+methods = {"simple": simple_centre_of_mass, "weighted": cics_ring_centroid,
+           "modified": modified_cics_ring_centroid}
 
 for name, centroid in methods.items():
     results = []
