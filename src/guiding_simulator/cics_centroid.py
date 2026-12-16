@@ -50,7 +50,7 @@ def modified_cics_ring_centroid(image, hole_x=c.CAMERA_XRES / 2, hole_y=c.CAMERA
     light = image[ring].astype(float)
 
     # Step 3: for pixel < 1 apply modified weight function, else simple center of mass.
-    weight = np.where(r_squared[ring] < 1, 1 - r_squared[ring], 1)
+    weight = np.where(r_squared[ring] < hole_radius + 1, 1 - hole_radius**2 / r_squared[ring], 1)
     total_light = np.sum(light)
 
     # Step 4: balance point = sum(light x weight x position) / sum(light)
