@@ -21,6 +21,7 @@ dependencies = [
     "numpy>=1.26",
     "matplotlib>=3.8",
     "scipy>=1.11",
+    "pandas>=2.2",
 ]
 
 # Extra tools for working on the code: tests and Jupyter notebooks.
