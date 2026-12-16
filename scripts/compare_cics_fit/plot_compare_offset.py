@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from guiding_simulator import save_figs as sf
 
 # read the CSV: data["column_name"] gives that column as an array
-data = np.genfromtxt("data/processed/fit_vs_cics_offsets.csv", delimiter=",", names=True)
+data = np.genfromtxt("outputs/csv/compare_fitting_offsets.csv", delimiter=",", names=True)
 
 fwhms = np.unique(data["true_fwhm_arcsec"])
 
@@ -19,6 +19,7 @@ for ax, fwhm in zip(axes, fwhms):
 
     ax.plot(rows["true_dx_px"], rows["true_dx_px"], color="grey", lw=3, alpha=0.5, label="true")  # wide so it shows under the fit
     ax.plot(rows["true_dx_px"], rows["cics_dx_px"], "o-", ms=3, label="CICS")
+    ax.plot(rows["true_dx_px"], rows["modified_cics_dx_px"], "^-", ms=3, label="modified CICS")
     ax.plot(rows["true_dx_px"], rows["fit_dx_px"], "s-", ms=3, label="Gaussian fit")
     ax.set_title(f"FWHM = {fwhm:.2f}\"")
     ax.grid(alpha=0.3)
@@ -31,7 +32,7 @@ for ax in axes[len(fwhms) - ncols:len(fwhms)]:
     ax.set_xlabel("true dx (px)")
     ax.xaxis.set_tick_params(labelbottom=True)   # bottom panel of each column keeps its x ticks
 
-fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncol=3, frameon=False)
-fig.suptitle("Recovered vs true offset: CICS ring centroid and Gaussian fit")
-sf.save_figure(fig, "fit_vs_cics_offset_per_fwhm.png")
+fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncol=4, frameon=False)
+fig.suptitle("Recovered vs true offset: CICS, modified CICS and Gaussian fit")
+sf.save_figure(fig, "offset_per_fwhm_per_algorithm.png")
 plt.show()
