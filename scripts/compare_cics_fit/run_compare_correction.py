@@ -1,0 +1,25 @@
+import numpy as np
+
+from guiding_simulator import save_figs as sf
+from guiding_simulator.simulate import simulate_frame
+from guiding_simulator.cics_centroid import simple_centre_of_mass, cics_ring_centroid
+
+fwhm_arcsecs = np.linspace(0.6, 1.2, 7)     # true star FWHMs in arcseconds
+dx_px = np.linspace(0.0, 60.0, 13)          # starting star offset from fibre centre along x (pixels)
+n_corrections = 7
+
+methods = {"simple": simple_centre_of_mass, "weighted": cics_ring_centroid}
+
+for name, centroid in methods.items():
+    results = []
+    for fwhm in fwhm_arcsecs:
+        for start_dx in dx_px:
+            dx = start_dx
+            for n in range(n_corrections):
+                image = simulate_frame(fwhm, dx_px=dx)     # no noise, no bias by default
+                measured_dx, _ = centroid(image)
+                results.append({"true_fwhm_arcsec": fwhm, "start_dx_px": start_dx,
+                                "correction": n, "dx_px": dx})   # offset after n corrections
+                dx = dx - measured_dx
+
+    sf.save_csv(results, f"{name}_correction.csv")
